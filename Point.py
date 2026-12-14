@@ -1,8 +1,10 @@
 import numpy as np
 
 class Point2D:
+    __slots__ = ('coord',)
+
     def __init__(self, X=0., Y=0.):
-        self.coord = np.array([X, Y])
+        self.coord = np.array([X, Y], dtype=float)
 
     def SetX(self, newX):
         self.coord[0] = newX
@@ -13,8 +15,7 @@ class Point2D:
         return 1
 
     def SetPoint(self, X, Y):
-        self.SetX(X)
-        self.SetY(Y)
+        self.coord[:] = (X, Y)
         return 1
 
     def GetX(self):
@@ -24,7 +25,10 @@ class Point2D:
         return self.coord[1]
 
     def Shift(self, addX, addY):
-        self.SetPoint(self.GetX()+addX, self.GetY()+addY)
+        self.coord += (addX, addY)
 
     def GetCoord(self):
-        return np.array([[self.GetX(), self.GetY()]])
+        return self.coord.reshape(1, 2).copy()
+
+    def __repr__(self):
+        return f'Point2D({self.GetX()}, {self.GetY()})'

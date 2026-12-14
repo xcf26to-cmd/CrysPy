@@ -1,155 +1,130 @@
-import argparse as ar
 from astropy import units as u
 import numpy as np
 from PiMove   import PiMikro
-from SDDscan import StandardScan, MeasureEnergy, ScanLineSearcher
-from utils import fmt_err, LogTheta
+from SDDscan import ScanLineSearcher
 import time
-import matplotlib.pyplot as plt
+
+THRESHOLD = 20      #[Hz] minimum rate to say that the line is there
 
 
-#Connect to SDD
-Pi = PiMikro()
-t0 = time.time()
-#First scan
-rate1 = []
-delta_angle = 0.2* u.deg
-dir = 0
+class ThetaScan:
+    """Moves theta by +-delta and measures the max rate of the line (ScanLineSearcher) at every step"""
 
-ScanLineSearcher(Pi)
-step0 = Pi.Angle2Step(0, 0-5*delta_angle)
-Pi.MoveTheta(step0)
-print(f"Initially moved to -{5*delta_angle} deg")
-p0, r0 = ScanLineSearcher(Pi)
-rate1.append(r0)
+    def __init__(self, Pi: PiMikro, delta):
+        self.Pi = Pi
+        self.delta = delta
+        self.steps = {+1: Pi.Angle2Step(0, delta), -1: Pi.Angle2Step(0, -delta)}
+        self.pos = 0        #current angle in units of delta
+        self.rates = []
 
-for i in range(1,11):
-    Pi.MoveTheta(Pi.Angle2Step(0, delta_angle))
-    p, r = ScanLineSearcher(Pi)
-    rate1.append(r)
-    print(f"fast scan... i ={i-1} Max rate = {r} Hz, Position = {p} mm, Angle = +{(i)*delta_angle}")
-    if (rate1[i-1] > 20) and (rate1[i] - rate1[i-1] < 0) and (i-2 >= 0) and (rate1[i-1] - rate1[i-2] > 0):
-        #caso 1: il rate diminuisce dopo aver trovato il massimo (dopo essere aumentato)
-        print("Max rate found")
-        dir = -1
-        break
-    if (rate1[i-1] > 20) and (rate1[i] - rate1[i-1] < 0):
-        #caso 4: il rate diminuisce, ma non è mai aumentato
-        i0 = i
-        i+=1
-        print(f"Max rate is before the scan, changing direction at angle = +{(i0)*delta_angle}")
-        Pi.MoveTheta(Pi.Angle2Step(0, -delta_angle))
-        p, r = ScanLineSearcher(Pi)
-        rate1.append(r)
-        print(f"fast scan... i ={i-1} Max rate = {r} Hz, Position = {p} mm, Angle = -{(i-i0)*delta_angle}")
-        while (rate1[i] - rate1[i-1] > 0) and (rate1[i] > 20):
-            i+=1
-            Pi.MoveTheta(Pi.Angle2Step(0, -delta_angle))
-            p, r = ScanLineSearcher(Pi)
-            rate1.append(r)
-            print(f"fast scan... i ={i-1} Max rate = {r} Hz, Position = {p} mm, Angle = -{(i-i0)*delta_angle}")
-        dir = +1
-        break
+    def measure(self):
+        p, r = ScanLineSearcher(self.Pi)
+        self.rates.append(r)
+        print(f"fast scan... n = {len(self.rates)-1} Max rate = {r} Hz, Position = {p} mm, Angle = {self.pos*self.delta}")
+        return r
 
-     
-if (rate1[-1] - rate1[-2] > 0) and (rate1[-1] > 20):
-    #caso 2: il rate aumenta alla fine dello scan, deve continuare
-    print("Max rate is after the scan, continuing")
-    i+=1
-    Pi.MoveTheta(Pi.Angle2Step(0, delta_angle))
-    p, r = ScanLineSearcher(Pi)
-    rate1.append(r)
-    print(f"fast scan... i ={i-1} Max rate = {r} Hz, Position = {p} mm, Angle = +{(i)*delta_angle}")
-    while (rate1[i-1] > 20) and (rate1[i] - rate1[i-1] > 0):
-        i+=1
-        Pi.MoveTheta(Pi.Angle2Step(0, delta_angle))
-        p, r = ScanLineSearcher(Pi)
-        rate1.append(r)
-        print(f"fast scan... i ={i-1} Max rate = {r} Hz, Position = {p} mm, Angle = +{(i)*delta_angle}")
-    dir = -1
+    def move(self, n):
+        """Moves theta by n*delta (one single command)"""
+        self.Pi.MoveTheta(self.steps[n] if n in self.steps else self.Pi.Angle2Step(0, n*self.delta))
+        self.pos += n
 
-if (np.max(rate1) < 20):
-    #caso 3: la riga non è nel range in cui si è fatto lo scan in angolo, e neanche agli estremi, serve cercare oltre
-    print("Max rate not found, continuing the scan")
-    for i in range(11,16):
-        Pi.MoveTheta(Pi.Angle2Step(0, delta_angle))
-        p, r = ScanLineSearcher(Pi)
-        rate1.append(r)
-        print(f"fast scan... i ={i-1} Max rate = {r} Hz, Position = {p} mm, Angle = +{(i)*delta_angle}")
-        if (rate1[i-1] > 20) and (rate1[i] - rate1[i-1] < 0) and (rate1[i-1] - rate1[i-2] > 0):
-            print("Max rate found")
-            dir = -1
-            break
-        if (rate1[-1] - rate1[-2] > 0) and (rate1[-1] > 20):
-            #caso 3.2: il rate aumenta alla fine dello scan, deve continuare
-            print("Max rate is after the scan, continuing")
-            i+=1
-            Pi.MoveTheta(Pi.Angle2Step(0, delta_angle))
-            p, r = ScanLineSearcher(Pi)
-            rate1.append(r)
-            print(f"fast scan... i ={i-1} Max rate = {r} Hz, Position = {p} mm, Angle = +{(i)*delta_angle}")
-            while (rate1[i-1] > 20) and (rate1[i] - rate1[i-1] > 0):
-                i+=1
-                Pi.MoveTheta(Pi.Angle2Step(0, delta_angle))
-                p, r = ScanLineSearcher(Pi)
-                rate1.append(r)
-                print(f"fast scan... i ={i-1} Max rate = {r} Hz, Position = {p} mm, Angle = +{(i)*delta_angle}")
-            dir = -1
-            break
-    if (np.max(rate1) < 20):
-        #caso 3.3: la riga non è nel range in cui si è fatto lo scan in angolo, serve tornare indietro per vedere se è prima
-        print(f"Max rate not found, changing direction and moving by -{14*delta_angle}")
-        Pi.MoveTheta(Pi.Angle2Step(0, -14*delta_angle))
-        i1=1
-        for i in range(16,22):
-            Pi.MoveTheta(Pi.Angle2Step(0, -delta_angle))
-            p, r = ScanLineSearcher(Pi)
-            rate1.append(r)
-            print(f"fast scan... i ={i-1} Max rate = {r} Hz, Position = {p} mm, Angle = -{(i-i1)*delta_angle}")
-            if (rate1[i-1] > 20) and (rate1[i] - rate1[i-1] < 0) and (rate1[i-1] - rate1[i-2] > 0):
+    def probe(self, direction):
+        self.move(direction)
+        return self.measure()
+
+    # --- shape of the last measured rates
+    def rising(self):
+        """the rate is increasing and above threshold: the max is further on"""
+        r = self.rates
+        return len(r) >= 2 and r[-1] > r[-2] and r[-1] > THRESHOLD
+
+    def falling(self):
+        """the rate is decreasing from above threshold"""
+        r = self.rates
+        return len(r) >= 2 and r[-2] > THRESHOLD and r[-1] < r[-2]
+
+    def peakPassed(self):
+        """the previous point was a local maximum above threshold"""
+        r = self.rates
+        return len(r) >= 3 and self.falling() and r[-2] > r[-3]
+
+    def climb(self, direction):
+        """Keeps moving in `direction` while the rate is rising.
+           It stops one step after the max: returns the direction to go back"""
+        self.probe(direction)
+        while self.rising():
+            self.probe(direction)
+        return -direction
+
+    def search(self, direction, nSteps, fallingTurns=False):
+        """Moves nSteps times in `direction` looking for the max.
+           Returns the direction to go back to the max, or None if not found."""
+        for _ in range(nSteps):
+            self.probe(direction)
+            if self.peakPassed():
                 print("Max rate found")
-                dir = +1
-                break
-            if (rate1[-1] - rate1[-2] > 0) and (rate1[-1] > 20):
-                #caso 3.3.2: il rate aumenta alla fine dello scan, deve continuare
+                return -direction
+            if fallingTurns and self.falling():
+                #the rate decreases but it never increased: the max is behind
+                print(f"Max rate is before the scan, changing direction at angle = {self.pos*self.delta}")
+                return self.climb(-direction)
+            if not fallingTurns and self.rising():
                 print("Max rate is after the scan, continuing")
-                i+=1
-                Pi.MoveTheta(Pi.Angle2Step(0, -delta_angle))
-                p, r = ScanLineSearcher(Pi)
-                rate1.append(r)
-                print(f"fast scan... i ={i-1} Max rate = {r} Hz, Position = {p} mm, Angle = -{(i-i1)*delta_angle}")
-                while (rate1[i-1] > 20) and (rate1[i] - rate1[i-1] > 0):
-                    i+=1
-                    Pi.MoveTheta(Pi.Angle2Step(0, -delta_angle))
-                    p, r = ScanLineSearcher(Pi)
-                    rate1.append(r)
-                    print(f"fast scan... i ={i-1} Max rate = {r} Hz, Position = {p} mm, Angle = -{(i-i1)*delta_angle}")
-                dir = +1
-                break 
-        
-t1 = time.time()
-print(f"First scan ended in {t1-t0} s")
-max_angle_rate = np.max(rate1)
-print(f"Max rate of the first scan = {max_angle_rate} Hz")
+                return self.climb(direction)
+        return None
 
-#Second scan
-rate2 = []
-delta_angle_2 = 0.05* u.deg
 
-p2, r2 = ScanLineSearcher(Pi)
-rate2.append(r2)
-#dir = +1 -> si sposta di + delta_angle_2
-#dir = -1 -> si sposta di - delta_angle_2
+def main():
+    Pi = PiMikro()
+    t0 = time.time()
 
-for i in range(0,8):
-    Pi.MoveTheta(Pi.Angle2Step(0, dir*delta_angle_2))
-    p, r = ScanLineSearcher(Pi)
-    rate2.append(r)
-    print(f"fast scan... i ={i} Max rate = {r} Hz, Position = {p} mm, Angle = -{(i+1)*delta_angle_2}")
-    if r > max_angle_rate*0.95:
-        break
+    # ---------------- First scan: steps of 0.2 deg
+    scan = ThetaScan(Pi, 0.2 * u.deg)
+    ScanLineSearcher(Pi)
+    scan.move(-5)
+    print(f"Initially moved to {scan.pos*scan.delta}")
+    scan.measure()
 
-#se supera il massimo deve fermarsi e fare lo scan piccolo
-#se il rate aumenta agli estremi dello scan, continua lo scan
-t2 = time.time()
-print(f"Second scan ended in {t2-t1} s, total time: {t2-t0} s")
+    #case 1: the rate decreases after the max ; case 4: it decreases but never increased
+    dir = scan.search(+1, 10, fallingTurns=True)
+    if dir is None and scan.rising():
+        #case 2: the rate is increasing at the end of the scan, continue
+        print("Max rate is after the scan, continuing")
+        dir = scan.climb(+1)
+    if max(scan.rates) < THRESHOLD:
+        #case 3: the line was not found, go further
+        print("Max rate not found, continuing the scan")
+        dir = scan.search(+1, 5)
+        if dir is None:
+            #case 3.3: still not found, go back and look before the starting point
+            print(f"Max rate not found, changing direction and moving by {-14*scan.delta}")
+            scan.move(-14)
+            dir = scan.search(-1, 6)
+    if dir is None:
+        print("WARNING: max rate not found, theta is not moved in the second scan")
+        dir = 0
+
+    t1 = time.time()
+    print(f"First scan ended in {t1-t0} s")
+    max_angle_rate = np.max(scan.rates)
+    print(f"Max rate of the first scan = {max_angle_rate} Hz")
+
+    # ---------------- Second scan: steps of 0.05 deg, back towards the max
+    #dir = +1 -> si sposta di + delta_angle_2
+    #dir = -1 -> si sposta di - delta_angle_2
+    fine = ThetaScan(Pi, 0.05 * u.deg)
+    fine.measure()
+    if dir != 0:
+        for _ in range(8):
+            if fine.probe(dir) > max_angle_rate*0.95:
+                break
+
+    #se supera il massimo deve fermarsi e fare lo scan piccolo
+    #se il rate aumenta agli estremi dello scan, continua lo scan
+    t2 = time.time()
+    print(f"Second scan ended in {t2-t1} s, total time: {t2-t0} s")
+    return scan.rates, fine.rates
+
+
+if __name__ == "__main__":
+    main()

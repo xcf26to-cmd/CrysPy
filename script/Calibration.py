@@ -13,7 +13,7 @@ def Cal(Detector, Channel):
   p0=0
   p1=0
   if Detector=='SDD':
-    P0=-0.03544731
+    p0=-0.03544731
     p1=0.0015013787
   elif Detector=='CMOS':
     p0=-0.0032013

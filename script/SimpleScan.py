@@ -34,7 +34,7 @@ def rightLine(file, point):
     return
 
 def CreateSnake():
-    fileName = "..\PI_MACROS\SnakeScan.txt"
+    fileName = r"..\PI_MACROS\SnakeScan.txt"
     Inside = True
     plotX = np.array([])
     plotY = np.array([])

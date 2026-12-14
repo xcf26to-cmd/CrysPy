@@ -57,10 +57,8 @@ path = 'Desktop/SaveNpz/19_02_25/' #NOTE: this path needs to be relative to 'C/U
 loops = 2
 
 Pi = PiMikro()
-Pi.MoveThat('ylow', 5., velocity=3)
-Pi.MoveThat('xlow', 232., velocity=3)
-Pi.MoveThat('xup', 12.5, velocity=3)
-Pi.MoveThat('yup', 12.5, velocity=3)
+Pi.MoveThat('ylow', 5., velocity=3) #ylow first, then the others
+Pi.GoTo(xlow=232., xup=12.5, yup=12.5, velocity=3)
 
 xA = [300., 240]
 labels = ['Air', 'NORCADA']
@@ -68,11 +66,9 @@ print('Moving to home position: ', labels[0])
 Pi.MoveThat('xlow', xA[0], velocity=3)
 
 for j in range(1, loops+1):
-    i = 0
-    for pos in xA:
-        print('Moving to ', labels[i])
+    for pos, label in zip(xA, labels):
+        print('Moving to ', label)
         Pi.MoveThat('xlow', pos, velocity=3)
         time.sleep(2)
-        #ConnectToWSL.callps1(path=path, livetime=Tempo, name=labels[i]+'_10kV_0.006mA')
+        #ConnectToWSL.callps1(path=path, livetime=Tempo, name=label+'_10kV_0.006mA')
         #print('Saving spectrum')
-        i+=1

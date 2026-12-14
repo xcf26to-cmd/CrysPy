@@ -1,7 +1,7 @@
 from AmptekControl import SDD
-from matplotlib import pyplot as plt
-import numpy as np
 import argparse as ar
+
+ROOT = '/mnt/c/Users/XCF/'
 
 formatter = ar.ArgumentDefaultsHelpFormatter
 parser = ar.ArgumentParser(formatter_class=formatter)
@@ -13,38 +13,30 @@ args = parser.parse_args()
 
 Amp = SDD()
 
-
+def writeValues(fileName, values):
+    with open(ROOT + args.path + fileName, "w") as f:
+        f.write("\n".join(str(v) for v in values) + "\n")
 
 def rate(args):
     print("Acquiring Rate")
-    with open('/mnt/c/Users/XCF/' + args.path + "rate.txt", "w") as f:
-        f.write(str(Amp.GetRate()))
-        f.close()
+    writeValues("rate.txt", [Amp.GetRate()])
 
 def energy(args):
     print("Acquiring Energy")
     _, _, par, cov = Amp.Acquire(livetime=float(args.time))
-    with open('/mnt/c/Users/XCF/' + args.path + "energy.txt", "w") as f:
-        for element in par:
-            f.write(str(element)+"\n")
-        f.write(str(cov[0][0])+"\n")
-        f.write(str(cov[1][1])+"\n")
-        f.write(str(cov[2][2])+"\n")
-        f.close()
+    #amplitude, mean, sigma, then the variances of the three
+    writeValues("energy.txt", list(par) + [cov[0][0], cov[1][1], cov[2][2]])
 
-def standardSDD(args):
+def standardSDD(args, path):
     print("Acquiring Spectrum")
-    data, utilData = Amp.SaveAndAcquire(livetime=time, path=path, name=args.name)
+    Amp.SaveAndAcquire(livetime=float(args.time), path=path, name=args.name)
 
 if __name__== "__main__":
-    if args.path == './':
-        path = '/mnt/c/Users/XCF/'
-    else:
-        path = '/mnt/c/Users/XCF/' + args.path
+    path = ROOT if args.path == './' else ROOT + args.path
     print(path)
     if args.function == "r":
         rate(args)
     elif args.function == "e":
         energy(args)
     else:
-        standardSDD(args)
+        standardSDD(args, path)

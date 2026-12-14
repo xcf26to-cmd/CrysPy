@@ -13,7 +13,7 @@ from Point    import Point2D
 parser = argparse.ArgumentParser(description='Make GPD dance samba')
 parser.add_argument('-acTime', type=int, default=3600, help='GPD time of acquisition')
 parser.add_argument('-nRun', type=int, default=100, help='Number of acquisitions')
-parser.add_argument('-width', type=str, default=1.2, help='Quacking width: how far can the position change from the centre')
+parser.add_argument('-width', type=float, default=1.2, help='Quacking width: how far can the position change from the centre')
 parser.add_argument('-deg', type=int, default=0, help='The degree of rotation of UP axes in XCF coordinates')
 parser.add_argument('-xlow', type=float, default=None, help='Sets xlow')
 parser.add_argument('-ylow', type=float, default=None, help='Sets ylow')
@@ -41,8 +41,8 @@ if args.xup == None or args.yup == None:
 
 Zone='Europe/Rome'
 print(DateFormat(Zone))
-LogName = "C:\DaqLogs\log_" + DateFormat(Zone) + ".txt"
-IXPEpath='C:\XPEDATA'
+LogName = r"C:\DaqLogs\log_" + DateFormat(Zone) + ".txt"
+IXPEpath=r'C:\XPEDATA'
 Flag=True
 listOfFiles = os.listdir(IXPEpath)
 n0 = len(listOfFiles)
