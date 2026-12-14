@@ -56,7 +56,6 @@ print(f"Numero di step: {step_final}")
 p, r = ScanLineSearcher(Pi)
 print(f"Max rate = {r} Hz, Position = {p} mm")
 print("------------------------------------------------------------------------------")
-breakpoint()
 print("  INIZIO SCAN FINE.... ")
 
 delta_angle_2 = 0.05 *u.deg
