@@ -33,6 +33,7 @@ class PiMikro:
         self.piAngle.ConnectDaisyChainDevice(15, daisychainid)
         self.secondCtrl = GCSDevice(secondDevName) if secondDevName else GCSDevice()
         self.secondCtrl.ConnectUSB(serialnum=secondDevSerial)
+        self.Limits()
         print('Second controller connection status: SUCCESS')
         self.thetaAxis = 1 #N-470.21V
         self.phiAxis = 2 #N-470.21VY
@@ -55,13 +56,22 @@ class PiMikro:
         print(f'    Number of steps = {step}')
         return step
 
-    def Step2Angle(self, step):
-        if step < 0:
-            delta_angle = abs(step) / self.negativeAngleStep
+    def CheckLimits(self, axe, pos):
+        """Checks if the position is within the limits of the Up axes"""
+        if axe == 'xup' or axe == 'yup' or axe == 'ylow':
+            if pos < self.UpLim[0]:
+                return self.UpLim[0]
+            if pos > self.UpLim[1]:
+                return self.UpLim[1]
+        elif axe == 'xlow':
+            if pos < self.XLowLim[0]:
+                return self.XLowLim[0]
+            if pos > self.XLowLim[1]:
+                return self.XLowLim[1]
         else:
-            delta_angle = -abs(step) / self.positiveAngleStep
-        print(f'    Delta Angle = {delta_angle}')
-        return delta_angle
+            print(f'Error: Unknown axis {axe}')
+            return pos
+        return pos
 
     def Cobra(self, velocity=1, step = 0.5, amplitude=7, Pa=900, Px=107, Py=127, Nstep=None, verbose=False):
         """This fuction emulates dithering movements"""
@@ -109,6 +119,31 @@ class PiMikro:
         self.yOrigin = y0 #[mm]
         return 1
 
+    def Kaa(self, side, distance, x0, y0):
+        """Given the side's lenght of the square and the distance between the lines, it returns the track"""
+        target = np.empty((1,2))
+        pos = Point2D(x0-side/2, y0+side/2)
+        i = 0
+        while True:
+            target = np.append(target, pos.GetCoord(), axis=0)
+            pos.Shift((-1)**i * side, 0)
+            target = np.append(target, pos.GetCoord(), axis=0)
+            if pos.GetY()<y0-side/2:
+                break
+            pos.Shift(0, -distance)
+            i += 1
+        target = target[1:]
+        snake = np.concatenate((target, target[::-1]))
+        print('\nKaa done\n')
+        print(snake)
+        return snake
+
+    def Limits(self):
+        """Returns the limits of the Up axes"""
+        self.UpLim = [0, 25.]
+        self.XLowLim = [0, 300]
+        return 1
+
     def LowReach(self, Target, verbose=False):
         """Given a point it moves to it using Low axes"""
         if verbose:
@@ -120,7 +155,7 @@ class PiMikro:
         pitools.waitontarget(self.yLow, axes=1)
         return 1
 
-    def Mamba(self, side, d): #It doesn't work like that: you need a np.array() of different Points
+    def Mamba(self, side, d):
         """Given the side's lenght of the square and the 2*spacing
            between the lines, it returns the track"""
         target = np.empty((1,2))
@@ -150,18 +185,22 @@ class PiMikro:
 
     def MoveThat(self, axe, pos, velocity = 1):
         if axe == 'xup':
+            pos = self.CheckLimits(axe, pos)
             self.xUp.VEL(1, velocity)
             self.xUp.MOV(1, pos)
             pitools.waitontarget(self.xUp, axes=1)
         elif axe == 'yup':
+            pos = self.CheckLimits(axe, pos)
             self.yUp.VEL(1, velocity)
             self.yUp.MOV(1, pos)
             pitools.waitontarget(self.yUp, axes=1)
         elif axe == 'xlow':
+            pos = self.CheckLimits(axe, pos)        
             self.xLow.VEL(1, velocity)
             self.xLow.MOV(1, pos)
             pitools.waitontarget(self.xLow, axes=1)
         elif axe == 'ylow':
+            pos = self.CheckLimits(axe, pos)
             self.yLow.VEL(1, velocity)
             self.yLow.MOV(1, pos)
             pitools.waitontarget(self.yLow, axes=1)
@@ -185,16 +224,20 @@ class PiMikro:
         self.secondCtrl.OSM(self.phiAxis, steps)
         return 1
 
-    def MoveTheSnake(self, nLoops, snake, velocity): #It doesn't work like that: you need to read an array of points
+    def MoveTheSnake(self, nLoops, snake, velocity, width=0.5, rattle=False): #It doesn't work like that: you need to read an array of points
         """Makes the snake move in position with a given velocity for nLoops times"""
         self.xUp.VEL(1, velocity)
         self.yUp.VEL(1, velocity)
+        snake0 = snake
         for i in range(nLoops):
+            if rattle:
+                snake[:,1] += np.random.uniform(low=-width, high=width)
             for corner in tqdm(snake, desc='Snake %i'%(i)):
-                self.xUp.MOV(1, corner[0])
+                self.MoveThat("xup", corner[0], velocity=velocity)
                 pitools.waitontarget(self.xUp, axes=1)
-                self.yUp.MOV(1, corner[1])
+                self.MoveThat("yup", corner[1], velocity=velocity)
                 pitools.waitontarget(self.yUp, axes=1)
+            snake = snake0
         return 1
 
     def NewCoord(self, x, y):
@@ -242,6 +285,10 @@ class PiMikro:
         self.MoveThat(axe, pos, velocity=velocity)
         return time.time()-start
 
+    def Sleeper(self, sleeptime):
+        time.sleep(sleeptime)
+        return 'Go'
+
     def SpotPosition(self):
         self.xLow.MOV(1, 28.15)
         self.yLow.MOV(1, 11.25)
@@ -253,9 +300,13 @@ class PiMikro:
         pitools.waitontarget(self.yUp, axes=1)
         return 1
 
-    def Sleeper(self, sleeptime):
-        time.sleep(sleeptime)
-        return 'Go'
+    def Step2Angle(self, step):
+        if step < 0:
+            delta_angle = abs(step) / self.negativeAngleStep
+        else:
+            delta_angle = -abs(step) / self.positiveAngleStep
+        print(f'    Delta Angle = {delta_angle}')
+        return delta_angle
 
     def UniformQuake(self, width=0.5, Pup = Point2D(), verbose=False):
         # [width] = mm !!
